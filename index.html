@@ -1,65 +1,801 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <title>Meta Minds</title>
-  <script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script>
+  <meta charset="utf-8">
+  <title>Survival VR: Triple Threat</title>
+  <meta name="description" content="A 3-level VR survival game — Fire, Flood, Snake — built with A-Frame.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/donmccurdy/aframe-extras@v6.1.1/dist/aframe-extras.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600&display=swap');
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #000; font-family: 'Inter', sans-serif; }
+
+    /* ── Start Screen ── */
+    #game-overlay {
+      position: fixed; inset: 0; z-index: 1000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(ellipse at 50% 40%, #1a0a00 0%, #000 70%);
+      color: #fff; text-align: center; transition: opacity .6s ease;
+    }
+    #game-overlay.hidden { opacity: 0; pointer-events: none; }
+    #game-overlay h1 {
+      font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: clamp(40px, 8vw, 80px);
+      letter-spacing: 8px; margin-bottom: 6px;
+      background: linear-gradient(135deg, #ff4500, #ff8c00, #e74c3c);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 40px rgba(255,69,0,.3);
+    }
+    #game-overlay .sub { font-size: 18px; letter-spacing: 12px; opacity: .5; margin-bottom: 40px; text-transform: uppercase; }
+    #game-overlay .levels { display: flex; gap: 30px; margin-bottom: 50px; }
+    .level-card {
+      width: 160px; padding: 20px 14px; border-radius: 16px;
+      background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+      backdrop-filter: blur(10px);
+    }
+    .level-card .icon { font-size: 40px; margin-bottom: 8px; }
+    .level-card .name { font-family: 'Orbitron', sans-serif; font-size: 11px; letter-spacing: 3px; opacity: .7; }
+    #start-btn {
+      font-family: 'Orbitron', sans-serif; font-weight: 700; font-size: 18px;
+      padding: 16px 60px; border: none; border-radius: 50px; cursor: pointer;
+      background: linear-gradient(135deg, #e74c3c, #ff6b35);
+      color: #fff; letter-spacing: 4px; text-transform: uppercase;
+      box-shadow: 0 0 40px rgba(231,76,60,.4), inset 0 0 20px rgba(255,255,255,.05);
+      transition: transform .2s, box-shadow .2s;
+    }
+    #start-btn:hover { transform: scale(1.06); box-shadow: 0 0 60px rgba(231,76,60,.6); }
+
+    /* ── Death / Win overlay ── */
+    #status-overlay {
+      position: fixed; inset: 0; z-index: 999;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(0,0,0,.85); color: #fff; text-align: center;
+    }
+    #status-overlay.show { display: flex; }
+    #status-overlay h2 { font-family: 'Orbitron', sans-serif; font-size: 48px; margin-bottom: 14px; }
+    #status-overlay p  { font-size: 18px; opacity: .6; }
+    #status-overlay .retry-btn {
+      margin-top: 30px; padding: 12px 40px; border: 2px solid rgba(255,255,255,.3);
+      background: transparent; color: #fff; font-family: 'Orbitron', sans-serif;
+      font-size: 14px; letter-spacing: 3px; border-radius: 50px; cursor: pointer;
+      transition: background .2s;
+    }
+    #status-overlay .retry-btn:hover { background: rgba(255,255,255,.1); }
+
+    /* ── Damage vignette ── */
+    #damage-vignette {
+      position: fixed; inset: 0; z-index: 998; pointer-events: none;
+      border: 0px solid rgba(255,0,0,0); transition: border .15s;
+      box-shadow: inset 0 0 0px rgba(255,0,0,0);
+    }
+    #damage-vignette.active {
+      border: 20px solid rgba(255,0,0,.25);
+      box-shadow: inset 0 0 80px rgba(255,0,0,.3);
+    }
+
+    /* ── Desktop HUD (non-VR) ── */
+    #desktop-hud {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      z-index: 997; pointer-events: none; display: flex; align-items: center; gap: 16px;
+    }
+    #desktop-hud .bar-wrap {
+      width: 260px; height: 18px; background: rgba(0,0,0,.6);
+      border: 1px solid rgba(255,255,255,.15); border-radius: 9px; overflow: hidden;
+    }
+    #desktop-hud .bar-fill {
+      height: 100%; background: linear-gradient(90deg, #e74c3c, #ff6b35);
+      transition: width .2s; border-radius: 9px;
+    }
+    #desktop-hud .hp-label {
+      font-family: 'Orbitron', sans-serif; font-size: 13px; color: #fff; letter-spacing: 2px;
+    }
+    #desktop-hud .level-label {
+      font-family: 'Orbitron', sans-serif; font-size: 12px; color: rgba(255,255,255,.5);
+      letter-spacing: 3px;
+    }
+
+    #desktop-warning {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      z-index: 997; pointer-events: none; font-family: 'Orbitron', sans-serif;
+      font-size: 36px; color: #ff0; letter-spacing: 6px; opacity: 0;
+      transition: opacity .3s; text-shadow: 0 0 20px rgba(255,255,0,.5);
+    }
+    #desktop-warning.show { opacity: 1; }
+  </style>
 </head>
-
 <body>
-  <a-scene shadow="type: pcfsoft" fog="type: exponential; color: #1e3d2b; density: 0.04">
 
-    <!-- Assets -->
-    <a-assets>
-      <img id="clouds" src="https://cdn.aframe.io/a-painter/images/sky.jpg">
-      <img id="snakeTex" src="https://cdn.aframe.io/a-painter/images/floor.jpg">
-      <audio id="jungleSound" src="https://cdn.pixabay.com/audio/2022/03/15/audio_6c6c4df2a3.mp3"></audio>
-      <a-asset-item id="snakeModel"
-        src="https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Models@master/2.0/AnimatedMorphCube/glTF-Binary/AnimatedMorphCube.glb">
-      </a-asset-item>
-    </a-assets>
+  <!-- Start Screen -->
+  <div id="game-overlay">
+    <h1>SURVIVAL VR</h1>
+    <div class="sub">triple threat</div>
+    <div class="levels">
+      <div class="level-card"><div class="icon">🔥</div><div class="name">INFERNO</div></div>
+      <div class="level-card"><div class="icon">🌊</div><div class="name">DELUGE</div></div>
+      <div class="level-card"><div class="icon">🐍</div><div class="name">PREDATOR</div></div>
+    </div>
+    <button id="start-btn">BEGIN MISSION</button>
+  </div>
 
-    <!-- Sky and environment -->
-    <a-sky src="#clouds" rotation="0 -90 0"></a-sky>
+  <!-- Death / Win -->
+  <div id="status-overlay">
+    <h2 id="status-title">YOU DIED</h2>
+    <p id="status-desc">The fire consumed you.</p>
+    <button class="retry-btn" id="retry-btn">RETRY</button>
+  </div>
 
-    <!-- Basic shapes from original index -->
-    <a-box position="-1 -0.5 -3" rotation="0 45 0" color="#4CC3D9" shadow="cast: true"></a-box>
-    <a-sphere position="0 0.25 -5" radius="1.25" color="#EF2D5E" shadow="cast: true"></a-sphere>
-    <a-cylinder position="1 -0.25 -3" radius="0.5" height="1.5" color="#FFC65D" shadow="cast: true"></a-cylinder>
-    <a-plane position="0 -1 -4" rotation="-90 0 0" width="4" height="4" color="#7BC8A4" shadow="receive: true"></a-plane>
+  <!-- Damage flash -->
+  <div id="damage-vignette"></div>
 
-    <!-- Background image from original index -->
-    <a-image src="https://raw.githubusercontent.com/alluringxstalwart/SourceYISL/main/Landscape.png" position="0 5 -10" width="25" height="7.5"></a-image>
+  <!-- Desktop-only HUD -->
+  <div id="desktop-hud">
+    <span class="level-label" id="hud-level">LEVEL 1</span>
+    <div class="bar-wrap"><div class="bar-fill" id="hud-bar" style="width:100%"></div></div>
+    <span class="hp-label" id="hud-hp">100</span>
+  </div>
 
-    <!-- Jungle scene objects -->
-    <a-light type="ambient" intensity="0.5"></a-light>
-    <a-light type="directional" position="5 10 5" intensity="1" castShadow="true"></a-light>
+  <!-- Warning text -->
+  <div id="desktop-warning" id="hud-warn"></div>
 
-    <a-plane position="0 -1 -15" rotation="-90 0 0" width="60" height="60" color="#2e7d32" shadow="receive: true"></a-plane>
-    <a-plane position="0 -0.99 -15" rotation="-90 0 0" width="2" height="60" color="#5d4037"></a-plane>
+<script>
+/* ═══════════════════════════════════════════════════
+   GAME STATE
+   ═══════════════════════════════════════════════════ */
+const GAME = {
+  currentLevel: 0,
+  maxHealth: 100,
+  health: 100,
+  dead: false,
+  started: false,
+  won: false,
+  levelNames: ['', 'INFERNO', 'DELUGE', 'PREDATOR'],
+  levelDescs: ['', 'Escape the burning house!', 'Climb above the rising flood!', 'Evade the predator and extract!'],
+  deathDescs: ['', 'The fire consumed you.', 'You drowned in the flood.', 'The predator caught you.'],
+  startPositions: [null, {x:0,y:0,z:4}, {x:0,y:0.6,z:0}, {x:0,y:0,z:0}],
+};
 
-    <a-cylinder position="-3 1 -6" radius="0.3" height="5" color="#5d4037" shadow="cast: true"></a-cylinder>
-    <a-sphere position="-3 4 -6" radius="2" color="#1b5e20" shadow="cast: true"></a-sphere>
+/* ═══════════════════════════════════════════════════
+   UI HELPERS
+   ═══════════════════════════════════════════════════ */
+const $  = (s) => document.querySelector(s);
+const ui = {
+  overlay:    () => $('#game-overlay'),
+  status:     () => $('#status-overlay'),
+  statusT:    () => $('#status-title'),
+  statusD:    () => $('#status-desc'),
+  retryBtn:   () => $('#retry-btn'),
+  vignette:   () => $('#damage-vignette'),
+  hudBar:     () => $('#hud-bar'),
+  hudHp:      () => $('#hud-hp'),
+  hudLevel:   () => $('#hud-level'),
+  warn:       () => $('#desktop-warning'),
+  vrHpText:   () => $('#vr-health-text'),
+  vrMsg:      () => $('#vr-msg-text'),
+  vrBarFill:  () => $('#vr-bar-fill'),
+};
 
-    <a-cylinder position="3 1 -8" radius="0.3" height="5" color="#5d4037" shadow="cast: true"></a-cylinder>
-    <a-sphere position="3 4 -8" radius="2" color="#1b5e20" shadow="cast: true"></a-sphere>
+function updateHealthUI() {
+  const pct = Math.max(0, Math.ceil(GAME.health));
+  // Desktop HUD
+  ui.hudBar().style.width = pct + '%';
+  ui.hudHp().textContent = pct;
+  // Color shift
+  if (pct < 30) {
+    ui.hudBar().style.background = '#e74c3c';
+  } else if (pct < 60) {
+    ui.hudBar().style.background = 'linear-gradient(90deg, #e74c3c, #f39c12)';
+  } else {
+    ui.hudBar().style.background = 'linear-gradient(90deg, #e74c3c, #ff6b35)';
+  }
+  // VR HUD
+  const vrText = ui.vrHpText();
+  if (vrText) vrText.setAttribute('value', 'HP: ' + pct + '%');
+  const vrBar = ui.vrBarFill();
+  if (vrBar) vrBar.setAttribute('scale', { x: Math.max(0.001, pct / 100), y: 1, z: 1 });
+}
 
-    <a-torus position="0 -0.5 -6" radius="2" radius-tubular="0.35" arc="200" rotation="90 0 0" src="#snakeTex" material="repeat: 4 1"></a-torus>
+let vignetteTimer = null;
+function flashDamage() {
+  const v = ui.vignette();
+  v.classList.add('active');
+  clearTimeout(vignetteTimer);
+  vignetteTimer = setTimeout(() => v.classList.remove('active'), 200);
+}
 
-    <a-entity gltf-model="#snakeModel" position="0 0 -8" scale="2 2 2" shadow="cast: true" animation="property: rotation; to: 0 360 0; loop: true; dur: 10000"></a-entity>
+let warnTimer = null;
+function showWarning(text, duration) {
+  const w = ui.warn();
+  w.textContent = text;
+  w.classList.add('show');
+  clearTimeout(warnTimer);
+  warnTimer = setTimeout(() => w.classList.remove('show'), duration || 2000);
+  // VR message
+  const vrMsg = ui.vrMsg();
+  if (vrMsg) {
+    vrMsg.setAttribute('value', text);
+    vrMsg.setAttribute('visible', true);
+    setTimeout(() => vrMsg.setAttribute('visible', false), duration || 2000);
+  }
+}
 
-    <a-entity gltf-model="#snakeModel" position="2 0 -10" scale="1.5 1.5 1.5" animation="property: position; dir: alternate; dur: 2000; loop: true; to: 2 0.3 -10"></a-entity>
+function takeDamage(amount) {
+  if (GAME.dead || !GAME.started) return;
+  GAME.health -= amount;
+  if (GAME.health <= 0) {
+    GAME.health = 0;
+    die();
+  }
+  flashDamage();
+  updateHealthUI();
+}
 
-    <a-entity sound="src: #jungleSound; autoplay: true; loop: true; volume: 0.5"></a-entity>
+function die() {
+  if (GAME.dead) return;
+  GAME.dead = true;
+  ui.statusT().textContent = 'YOU DIED';
+  ui.statusT().style.color = '#e74c3c';
+  ui.statusD().textContent = GAME.deathDescs[GAME.currentLevel];
+  ui.status().classList.add('show');
+}
 
-    <a-text value="Meta Minds" position="0 9.5 -10" align="center" color="blue" font="mozillavr" width="10" height="5" anchor="center"></a-text>
-    <a-text value="Meta Minders" position="0 10 -15" align="center" color="white" width="25"></a-text>
+function winGame() {
+  GAME.won = true;
+  ui.statusT().textContent = 'MISSION COMPLETE';
+  ui.statusT().style.color = '#2ecc71';
+  ui.statusD().textContent = 'You survived all three threats. You are unstoppable.';
+  ui.status().classList.add('show');
+}
 
-    <a-camera position="0 1.6 2"></a-camera>
+function resetPlayer() {
+  GAME.health = GAME.maxHealth;
+  GAME.dead = false;
+  GAME.won = false;
+  updateHealthUI();
+  const pos = GAME.startPositions[GAME.currentLevel];
+  if (pos) {
+    const player = $('#player');
+    player.setAttribute('position', pos);
+  }
+}
 
-  </a-scene>
+/* ═══════════════════════════════════════════════════
+   LEVEL MANAGEMENT
+   ═══════════════════════════════════════════════════ */
+function goToLevel(n) {
+  GAME.currentLevel = n;
+  GAME.dead = false;
+  GAME.won = false;
+  GAME.health = GAME.maxHealth;
+
+  ui.status().classList.remove('show');
+  updateHealthUI();
+  ui.hudLevel().textContent = 'LEVEL ' + n + ' — ' + GAME.levelNames[n];
+
+  // Toggle level visibility
+  for (let i = 1; i <= 3; i++) {
+    const lvl = $('#level-' + i);
+    if (i === n) {
+      lvl.setAttribute('visible', true);
+      lvl.object3D.position.set(0, 0, 0);
+    } else {
+      lvl.setAttribute('visible', false);
+      lvl.object3D.position.set(0, -2000, 0);
+    }
+  }
+
+  // Reset player position
+  const pos = GAME.startPositions[n];
+  $('#player').setAttribute('position', pos);
+
+  // Level-specific resets
+  if (n === 1) {
+    // Reset sky to dark orange
+    $('#sky').setAttribute('material', 'color', '#1a0500');
+  }
+  if (n === 2) {
+    // Reset water
+    const water = $('#flood-water');
+    if (water) water.object3D.position.set(0, -6, 0);
+    $('#sky').setAttribute('material', 'color', '#020810');
+  }
+  if (n === 3) {
+    // Reset snake position
+    const snake = $('#snake');
+    if (snake) snake.object3D.position.set(15, 0.5, -30);
+    $('#sky').setAttribute('material', 'color', '#050805');
+  }
+
+  // Reset exit triggers
+  resetExitTriggers(n);
+
+  showWarning(GAME.levelDescs[n], 3000);
+}
+
+function resetExitTriggers(n) {
+  // Re-create exit entities or just re-position them
+  const exits = {
+    1: { id: '#exit-1', pos: '0 0.1 -24' },
+    2: { id: '#exit-2', pos: '0 14 -5' },
+    3: { id: '#exit-3', pos: '0 0.1 30' },
+  };
+  const e = exits[n];
+  if (e) {
+    const el = $(e.id);
+    if (el) {
+      el.setAttribute('position', e.pos);
+      el.setAttribute('data-triggered', 'false');
+    }
+  }
+}
+
+function nextLevel() {
+  if (GAME.currentLevel < 3) {
+    showWarning('LEVEL COMPLETE!', 2000);
+    setTimeout(() => goToLevel(GAME.currentLevel + 1), 2500);
+  } else {
+    winGame();
+  }
+}
+
+// expose for console debugging
+window.goToLevel = goToLevel;
+window.nextLevel = nextLevel;
+
+/* ═══════════════════════════════════════════════════
+   A-FRAME COMPONENTS
+   ═══════════════════════════════════════════════════ */
+
+// ── Proximity Exit Trigger ──
+AFRAME.registerComponent('exit-trigger', {
+  schema: { radius: { type: 'number', default: 2.5 } },
+  tick: function () {
+    if (GAME.dead || !GAME.started || GAME.won) return;
+    if (this.el.getAttribute('data-triggered') === 'true') return;
+    const player = $('#player');
+    if (!player) return;
+    const d = this.el.object3D.position.distanceTo(player.object3D.position);
+    if (d < this.data.radius) {
+      this.el.setAttribute('data-triggered', 'true');
+      nextLevel();
+    }
+  }
+});
+
+// ── Fire Hazard (range-based) ──
+AFRAME.registerComponent('fire-hazard', {
+  schema: { damage: { type: 'number', default: 25 }, radius: { type: 'number', default: 2.5 } },
+  tick: function (t, dt) {
+    if (GAME.dead || !GAME.started) return;
+    if (!$('#level-1').getAttribute('visible')) return;
+    const player = $('#player');
+    const d = this.el.object3D.position.distanceTo(player.object3D.position);
+    if (d < this.data.radius) {
+      takeDamage(this.data.damage * (dt / 1000));
+      if (Math.random() < 0.02) showWarning('🔥 TOO CLOSE TO FIRE!', 1000);
+    }
+  }
+});
+
+// ── Smoke Hazard (low visibility + light damage) ──
+AFRAME.registerComponent('smoke-hazard', {
+  schema: { damage: { type: 'number', default: 8 }, radius: { type: 'number', default: 3.5 } },
+  tick: function (t, dt) {
+    if (GAME.dead || !GAME.started) return;
+    if (!$('#level-1').getAttribute('visible')) return;
+    const player = $('#player');
+    const d = this.el.object3D.position.distanceTo(player.object3D.position);
+    if (d < this.data.radius) {
+      takeDamage(this.data.damage * (dt / 1000));
+    }
+  }
+});
+
+// ── Rising Water System ──
+AFRAME.registerComponent('rising-water', {
+  schema: { speed: { type: 'number', default: 0.35 } },
+  tick: function (t, dt) {
+    if (GAME.dead || !GAME.started) return;
+    if (!$('#level-2').getAttribute('visible')) return;
+    this.el.object3D.position.y += this.data.speed * (dt / 1000);
+    // Drown check
+    const playerY = $('#player').object3D.position.y;
+    const waterSurface = this.el.object3D.position.y + 5; // half-height of water box
+    if (playerY < waterSurface) {
+      const depth = waterSurface - playerY;
+      takeDamage(35 * depth * (dt / 1000));
+      if (Math.random() < 0.015) showWarning('🌊 DROWNING!', 1200);
+    }
+    // Periodic warning
+    if (waterSurface > playerY - 3 && waterSurface < playerY) {
+      if (Math.random() < 0.005) showWarning('⬆ WATER RISING — CLIMB!', 1500);
+    }
+  }
+});
+
+// ── Snake AI ──
+AFRAME.registerComponent('snake-ai', {
+  schema: {
+    patrolSpeed: { type: 'number', default: 2 },
+    chaseSpeed:  { type: 'number', default: 4 },
+    detectRange: { type: 'number', default: 12 },
+    attackRange: { type: 'number', default: 2 },
+    damage:      { type: 'number', default: 55 }
+  },
+  init: function () {
+    this.state = 'patrol';
+    this.patrolTarget = new THREE.Vector3();
+    this.pickNewPatrolPoint();
+    this.stateTimer = 0;
+  },
+  pickNewPatrolPoint: function () {
+    this.patrolTarget.set(
+      (Math.random() - 0.5) * 40,
+      0.5,
+      -10 + (Math.random() - 0.5) * 40
+    );
+  },
+  tick: function (t, dt) {
+    if (GAME.dead || !GAME.started || GAME.won) return;
+    if (!$('#level-3').getAttribute('visible')) return;
+
+    const player = $('#player');
+    const pPos = player.object3D.position;
+    const sPos = this.el.object3D.position;
+    const dist = sPos.distanceTo(pPos);
+    const dtSec = dt / 1000;
+
+    this.stateTimer += dtSec;
+
+    // ── Detection ──
+    if (dist < this.data.detectRange) {
+      this.state = 'chase';
+      if (Math.random() < 0.003) showWarning('🐍 SNAKE DETECTED YOU!', 1500);
+    } else {
+      if (this.state === 'chase' && dist > this.data.detectRange * 1.3) {
+        this.state = 'patrol';
+        this.pickNewPatrolPoint();
+      }
+    }
+
+    // ── Movement ──
+    let moveTarget, speed;
+    if (this.state === 'chase') {
+      moveTarget = pPos;
+      speed = this.data.chaseSpeed;
+    } else {
+      moveTarget = this.patrolTarget;
+      speed = this.data.patrolSpeed;
+      if (sPos.distanceTo(this.patrolTarget) < 2) {
+        this.pickNewPatrolPoint();
+      }
+    }
+
+    const dir = new THREE.Vector3().subVectors(moveTarget, sPos);
+    dir.y = 0;
+    dir.normalize();
+    sPos.addScaledVector(dir, speed * dtSec);
+    sPos.y = 0.5; // keep on ground
+
+    // Face movement direction
+    const lookTarget = new THREE.Vector3(sPos.x + dir.x, sPos.y, sPos.z + dir.z);
+    this.el.object3D.lookAt(lookTarget);
+
+    // ── Damage ──
+    if (dist < this.data.attackRange) {
+      takeDamage(this.data.damage * dtSec);
+      if (Math.random() < 0.02) showWarning('🐍 SNAKE ATTACKING!', 800);
+    }
+
+    // ── Visual feedback: eyes glow red when chasing ──
+    const eyes = this.el.querySelectorAll('.snake-eye');
+    eyes.forEach(eye => {
+      eye.setAttribute('material', 'color', this.state === 'chase' ? '#ff0000' : '#880000');
+      eye.setAttribute('material', 'emissive', this.state === 'chase' ? '#ff0000' : '#220000');
+    });
+  }
+});
+
+// ── Fire Particle Effect ──
+AFRAME.registerComponent('fire-particles', {
+  init: function () {
+    this.particles = [];
+    this.pool = 12;
+    for (let i = 0; i < this.pool; i++) {
+      const p = document.createElement('a-entity');
+      p.setAttribute('geometry', 'primitive: sphere; radius: 0.12');
+      p.setAttribute('material', 'color: #ff6600; transparent: true; opacity: 0.6; emissive: #ff3300');
+      p.object3D.position.set(
+        (Math.random() - 0.5) * 0.8,
+        Math.random() * 1.5,
+        (Math.random() - 0.5) * 0.8
+      );
+      p.userData = { vy: 0.8 + Math.random() * 1.2, maxY: 1.5 + Math.random() * 1.5 };
+      this.el.appendChild(p);
+      this.particles.push(p);
+    }
+  },
+  tick: function (t, dt) {
+    const dtSec = dt / 1000;
+    this.particles.forEach(p => {
+      const ud = p.userData;
+      p.object3D.position.y += ud.vy * dtSec;
+      if (p.object3D.position.y > ud.maxY) {
+        p.object3D.position.y = 0;
+        p.object3D.position.x = (Math.random() - 0.5) * 0.8;
+        p.object3D.position.z = (Math.random() - 0.5) * 0.8;
+      }
+      // Fade out near top
+      const ratio = p.object3D.position.y / ud.maxY;
+      p.setAttribute('material', 'opacity', 0.7 * (1 - ratio));
+    });
+  }
+});
+
+// ── Flickering Light ──
+AFRAME.registerComponent('flicker-light', {
+  schema: { base: { type: 'number', default: 1.5 } },
+  tick: function () {
+    const intensity = this.data.base + (Math.random() - 0.5) * 0.8;
+    this.el.setAttribute('light', 'intensity', Math.max(0.2, intensity));
+  }
+});
+
+// ── Bobbing animation ──
+AFRAME.registerComponent('bob', {
+  schema: { speed: { type: 'number', default: 2 }, height: { type: 'number', default: 0.3 } },
+  tick: function (t) {
+    this.el.object3D.position.y = 1 + Math.sin(t / 1000 * this.data.speed) * this.data.height;
+  }
+});
+
+// ── Snake Body Segment (undulation) ──
+AFRAME.registerComponent('snake-segment', {
+  schema: { index: { type: 'number', default: 0 } },
+  tick: function(t) {
+    const offset = this.data.index * 0.6;
+    this.el.object3D.position.y = 0.3 + Math.sin(t / 300 + offset) * 0.15;
+  }
+});
+
+/* ═══════════════════════════════════════════════════
+   BOOT
+   ═══════════════════════════════════════════════════ */
+window.addEventListener('DOMContentLoaded', () => {
+  const startBtn = $('#start-btn');
+  const retryBtn = $('#retry-btn');
+
+  startBtn.addEventListener('click', () => {
+    ui.overlay().classList.add('hidden');
+    GAME.started = true;
+    goToLevel(1);
+  });
+
+  retryBtn.addEventListener('click', () => {
+    ui.status().classList.remove('show');
+    if (GAME.won) {
+      goToLevel(1);
+    } else {
+      goToLevel(GAME.currentLevel);
+    }
+  });
+});
+</script>
+
+<a-scene renderer="antialias: true; colorManagement: true" vr-mode-ui="enabled: true">
+
+  <!-- ═══ PLAYER RIG ═══ -->
+  <a-entity id="player" position="0 0 4" movement-controls="fly: false; speed: 0.15">
+    <a-entity camera position="0 1.6 0" look-controls="pointerLockEnabled: true">
+      <!-- VR HUD (attached to camera, only really visible in headset) -->
+      <a-entity position="0 -0.15 -0.8" scale="0.5 0.5 0.5">
+        <a-text id="vr-health-text" value="HP: 100%" color="#fff" align="center" width="2.5"
+                font="monoid" anchor="center" position="0 0.38 0"></a-text>
+        <a-text id="vr-msg-text" value="" color="#ffcc00" align="center" width="4"
+                font="monoid" anchor="center" position="0 -0.15 0" visible="false"></a-text>
+        <!-- VR Bar -->
+        <a-entity position="0 0.28 0">
+          <a-plane width="0.8" height="0.05" color="#111" opacity="0.5"></a-plane>
+          <a-plane id="vr-bar-fill" width="0.78" height="0.04" color="#e74c3c"
+                   position="0 0 0.001"></a-plane>
+        </a-entity>
+      </a-entity>
+    </a-entity>
+    <!-- VR Controllers -->
+    <a-entity hand-controls="hand: left; handModelStyle: lowPoly; color: #cccccc"></a-entity>
+    <a-entity hand-controls="hand: right; handModelStyle: lowPoly; color: #cccccc"></a-entity>
+  </a-entity>
+
+  <!-- ═══ SKY ═══ -->
+  <a-sky id="sky" color="#1a0500"></a-sky>
+  <a-entity light="type: ambient; color: #222; intensity: 0.3"></a-entity>
+
+  <!-- ═══════════════════════════
+       LEVEL 1 — INFERNO
+       ═══════════════════════════ -->
+  <a-entity id="level-1" visible="true">
+    <!-- Floor -->
+    <a-plane rotation="-90 0 0" width="40" height="40"
+             material="color: #1a1008; roughness: 0.9"></a-plane>
+
+    <!-- Walls — Corridor -->
+    <!-- Left wall -->
+    <a-box position="-5 3 -10" scale="0.3 6 30" material="color: #2a1a0a; roughness: 0.8"></a-box>
+    <!-- Right wall -->
+    <a-box position="5 3 -10" scale="0.3 6 30" material="color: #2a1a0a; roughness: 0.8"></a-box>
+    <!-- Back wall -->
+    <a-box position="0 3 5" scale="10.3 6 0.3" material="color: #2a1a0a; roughness: 0.8"></a-box>
+    <!-- Ceiling -->
+    <a-box position="0 6 -10" scale="10.3 0.3 30" material="color: #120a03; roughness: 0.95"></a-box>
+
+    <!-- ── Room dividers (obstacles) ── -->
+    <a-box position="-2.5 2 -5" scale="4.5 4 0.3" material="color: #221508"></a-box>
+    <a-box position="2.5 2 -12" scale="4.5 4 0.3" material="color: #221508"></a-box>
+
+    <!-- ── FIRE 1 ── -->
+    <a-entity position="-1 0 -4" fire-hazard="damage: 30; radius: 2.8">
+      <a-sphere radius="0.6" material="color: #ff4400; emissive: #ff2200; transparent: true; opacity: 0.8"
+                animation="property: scale; to: 1.3 1.6 1.3; dir: alternate; loop: true; dur: 300"></a-sphere>
+      <a-entity fire-particles></a-entity>
+      <a-entity light="type: point; color: #ff4400; distance: 8" flicker-light="base: 2"></a-entity>
+    </a-entity>
+
+    <!-- ── FIRE 2 ── -->
+    <a-entity position="3 0 -8" fire-hazard="damage: 30; radius: 2.8">
+      <a-sphere radius="0.7" material="color: #ff5500; emissive: #ff3300; transparent: true; opacity: 0.8"
+                animation="property: scale; to: 1.4 1.7 1.4; dir: alternate; loop: true; dur: 350"></a-sphere>
+      <a-entity fire-particles></a-entity>
+      <a-entity light="type: point; color: #ff5500; distance: 8" flicker-light="base: 2.2"></a-entity>
+    </a-entity>
+
+    <!-- ── FIRE 3 ── -->
+    <a-entity position="-3 0 -14" fire-hazard="damage: 35; radius: 3">
+      <a-sphere radius="0.8" material="color: #ff3300; emissive: #ff1100; transparent: true; opacity: 0.85"
+                animation="property: scale; to: 1.5 1.8 1.5; dir: alternate; loop: true; dur: 280"></a-sphere>
+      <a-entity fire-particles></a-entity>
+      <a-entity light="type: point; color: #ff3300; distance: 10" flicker-light="base: 2.5"></a-entity>
+    </a-entity>
+
+    <!-- ── FIRE 4 (blocking, must dodge) ── -->
+    <a-entity position="1 0 -18" fire-hazard="damage: 35; radius: 3">
+      <a-sphere radius="0.9" material="color: #ff5500; emissive: #ff2200; transparent: true; opacity: 0.85"
+                animation="property: scale; to: 1.4 1.9 1.4; dir: alternate; loop: true; dur: 320"></a-sphere>
+      <a-entity fire-particles></a-entity>
+      <a-entity light="type: point; color: #ff4400; distance: 10" flicker-light="base: 2.8"></a-entity>
+    </a-entity>
+
+    <!-- ── Smoke clouds (visual + light damage) ── -->
+    <a-sphere position="0 2.5 -7" radius="1.5" smoke-hazard="damage: 5; radius: 3"
+             material="color: #333; transparent: true; opacity: 0.25; emissive: #111"
+             animation="property: scale; to: 2 1.5 2; dir: alternate; loop: true; dur: 2000"></a-sphere>
+    <a-sphere position="-1 2 -16" radius="1.8" smoke-hazard="damage: 5; radius: 3.5"
+             material="color: #2a2a2a; transparent: true; opacity: 0.3; emissive: #0a0a0a"
+             animation="property: scale; to: 2.2 1.6 2.2; dir: alternate; loop: true; dur: 2500"></a-sphere>
+
+    <!-- ── EXIT ── -->
+    <a-entity id="exit-1" position="0 0.1 -24" exit-trigger="radius: 2.5" data-triggered="false">
+      <a-cylinder radius="2" height="0.15" material="color: #00ff44; emissive: #00ff44; transparent: true; opacity: 0.6"
+                  animation="property: material.opacity; from: 0.3; to: 0.8; dir: alternate; loop: true; dur: 800"></a-cylinder>
+      <a-text value="▼ EXIT ▼" align="center" position="0 2.5 0" width="8" color="#00ff44"
+              animation="property: position; to: 0 3 0; dir: alternate; loop: true; dur: 1200"></a-text>
+      <a-entity light="type: point; color: #00ff44; intensity: 1; distance: 8"></a-entity>
+    </a-entity>
+  </a-entity>
+
+  <!-- ═══════════════════════════
+       LEVEL 2 — DELUGE
+       ═══════════════════════════ -->
+  <a-entity id="level-2" visible="false" position="0 -2000 0">
+    <!-- Ground -->
+    <a-plane rotation="-90 0 0" width="60" height="60"
+             material="color: #0a0f14; roughness: 0.9"></a-plane>
+
+    <!-- Climbing platforms (staircase upward) -->
+    <a-box position="0 0.5 -3"    scale="4 1 4"     material="color: #2a3040"></a-box>
+    <a-box position="3 2 -5"      scale="3 0.6 3"   material="color: #2a3545"></a-box>
+    <a-box position="0 3.5 -7"    scale="3.5 0.6 3" material="color: #2a3a4a"></a-box>
+    <a-box position="-3 5 -5"     scale="3 0.6 3"   material="color: #2a3f50"></a-box>
+    <a-box position="0 6.5 -3"    scale="3 0.6 3"   material="color: #2a4455"></a-box>
+    <a-box position="3 8 -5"      scale="3 0.6 3"   material="color: #2a4960"></a-box>
+    <a-box position="0 9.5 -7"    scale="3 0.6 3"   material="color: #2a4e6a"></a-box>
+    <a-box position="-2 11 -5"    scale="3 0.6 3"   material="color: #2a5575"></a-box>
+    <a-box position="1 12.5 -3"   scale="3 0.6 3"   material="color: #2a5a80"></a-box>
+
+    <!-- Ramps connecting some platforms (for walkability) -->
+    <a-box position="1.5 1.25 -4"  scale="1.5 0.2 3" rotation="0 0 -30" material="color: #334455"></a-box>
+    <a-box position="1.5 4.25 -6"  scale="1.5 0.2 3" rotation="0 0 30" material="color: #334455"></a-box>
+    <a-box position="-1.5 5.75 -4" scale="1.5 0.2 3" rotation="0 0 -30" material="color: #334455"></a-box>
+    <a-box position="1.5 7.25 -4"  scale="1.5 0.2 3" rotation="0 0 30" material="color: #334455"></a-box>
+    <a-box position="1.5 10.25 -6" scale="1.5 0.2 3" rotation="0 0 -30" material="color: #334455"></a-box>
+
+    <!-- Side walls (building interior) -->
+    <a-box position="-8 8 -5" scale="0.3 20 20" material="color: #151e28"></a-box>
+    <a-box position="8 8 -5"  scale="0.3 20 20" material="color: #151e28"></a-box>
+
+    <!-- Ambient lighting -->
+    <a-entity light="type: point; color: #4488cc; intensity: 0.8; distance: 30" position="0 12 -5"></a-entity>
+
+    <!-- ── WATER ── -->
+    <a-entity id="flood-water" position="0 -6 0" rising-water="speed: 0.35">
+      <a-box scale="60 12 60" material="color: #0055aa; transparent: true; opacity: 0.55; emissive: #002244"></a-box>
+    </a-entity>
+
+    <!-- ── SAFE ZONE (top) ── -->
+    <a-entity id="exit-2" position="0 14 -5" exit-trigger="radius: 3" data-triggered="false">
+      <a-box scale="6 0.5 6" material="color: #00cc44; emissive: #00cc44; transparent: true; opacity: 0.6"
+             animation="property: material.opacity; from: 0.3; to: 0.8; dir: alternate; loop: true; dur: 900"></a-box>
+      <a-text value="▲ SAFE ZONE ▲" align="center" position="0 2 0" width="10" color="#00ff55"
+              animation="property: position; to: 0 2.5 0; dir: alternate; loop: true; dur: 1000"></a-text>
+      <a-entity light="type: point; color: #00cc44; intensity: 1.5; distance: 10"></a-entity>
+    </a-entity>
+  </a-entity>
+
+  <!-- ═══════════════════════════
+       LEVEL 3 — PREDATOR
+       ═══════════════════════════ -->
+  <a-entity id="level-3" visible="false" position="0 -2000 0">
+    <!-- Ground — dark terrain -->
+    <a-plane rotation="-90 0 0" width="120" height="120"
+             material="color: #0d110d; roughness: 0.95"></a-plane>
+
+    <!-- Ambient -->
+    <a-entity light="type: point; color: #4a6a4a; intensity: 0.5; distance: 50" position="0 10 0"></a-entity>
+    <a-entity light="type: hemisphere; color: #223322; groundColor: #111; intensity: 0.3"></a-entity>
+
+    <!-- ── Cover / Hiding Obstacles ── -->
+    <!-- Rock formations -->
+    <a-box position="8 2 -8"   scale="5 4 5"    material="color: #1a1f1a; roughness: 1"></a-box>
+    <a-box position="-10 2 -5" scale="4 4 6"    material="color: #1a1f1a; roughness: 1"></a-box>
+    <a-box position="5 1.5 -18" scale="3 3 3"   material="color: #222a22; roughness: 1"></a-box>
+    <a-box position="-8 2 -22" scale="6 4 4"    material="color: #1a1f1a; roughness: 1"></a-box>
+    <a-box position="12 1.5 -15" scale="3 3 7"  material="color: #222a22; roughness: 1"></a-box>
+    <a-box position="-5 2 -35" scale="5 4 5"    material="color: #1a1f1a; roughness: 1"></a-box>
+    <a-box position="10 2.5 -30" scale="4 5 4"  material="color: #1a2218; roughness: 1"></a-box>
+    <a-box position="0 1.5 -12" scale="2 3 8"   material="color: #222a22; roughness: 1"></a-box>
+
+    <!-- Trees (cylinders + spheres) -->
+    <a-entity position="-12 0 -15">
+      <a-cylinder radius="0.3" height="4" position="0 2 0" material="color: #2a1a0a"></a-cylinder>
+      <a-sphere radius="2" position="0 5 0" material="color: #1a3a1a; transparent: true; opacity: 0.7"></a-sphere>
+    </a-entity>
+    <a-entity position="15 0 -25">
+      <a-cylinder radius="0.25" height="3.5" position="0 1.75 0" material="color: #2a1a0a"></a-cylinder>
+      <a-sphere radius="1.8" position="0 4.5 0" material="color: #1a3a1a; transparent: true; opacity: 0.6"></a-sphere>
+    </a-entity>
+    <a-entity position="-3 0 -28">
+      <a-cylinder radius="0.35" height="5" position="0 2.5 0" material="color: #2a1a0a"></a-cylinder>
+      <a-sphere radius="2.2" position="0 6 0" material="color: #1a3a1a; transparent: true; opacity: 0.65"></a-sphere>
+    </a-entity>
+
+    <!-- ── THE SNAKE ── -->
+    <a-entity id="snake" position="15 0.5 -30" snake-ai="patrolSpeed: 2; chaseSpeed: 4.5; detectRange: 14; damage: 60">
+      <!-- Head -->
+      <a-sphere radius="0.7" material="color: #1b5e20; emissive: #0a2f0a"></a-sphere>
+      <!-- Eyes -->
+      <a-sphere class="snake-eye" radius="0.15" position="0.3 0.25 -0.55"
+                material="color: #880000; emissive: #220000"></a-sphere>
+      <a-sphere class="snake-eye" radius="0.15" position="-0.3 0.25 -0.55"
+                material="color: #880000; emissive: #220000"></a-sphere>
+      <!-- Body segments -->
+      <a-sphere radius="0.55" position="0 0 0.9"  material="color: #2e7d32; emissive: #0a1f0a" snake-segment="index: 1"></a-sphere>
+      <a-sphere radius="0.5" position="0 0 1.7"   material="color: #33893a; emissive: #0a1f0a" snake-segment="index: 2"></a-sphere>
+      <a-sphere radius="0.45" position="0 0 2.4"  material="color: #388e3c; emissive: #0a1f0a" snake-segment="index: 3"></a-sphere>
+      <a-sphere radius="0.38" position="0 0 3.0"  material="color: #3e9442; emissive: #0a1f0a" snake-segment="index: 4"></a-sphere>
+      <a-sphere radius="0.3" position="0 0 3.5"   material="color: #449a48; emissive: #0a1f0a" snake-segment="index: 5"></a-sphere>
+      <a-sphere radius="0.2" position="0 0 3.9"   material="color: #4caf50; emissive: #0a1f0a" snake-segment="index: 6"></a-sphere>
+    </a-entity>
+
+    <!-- ── EXTRACTION ZONE ── -->
+    <a-entity id="exit-3" position="0 0.1 30" exit-trigger="radius: 4" data-triggered="false">
+      <a-circle radius="4" rotation="-90 0 0"
+                material="color: #00ccff; emissive: #00aadd; transparent: true; opacity: 0.4"
+                animation="property: material.opacity; from: 0.2; to: 0.6; dir: alternate; loop: true; dur: 700"></a-circle>
+      <a-text value="▼ EXTRACTION ▼" align="center" position="0 2 0" width="12" color="#00ccff"
+              animation="property: position; to: 0 2.5 0; dir: alternate; loop: true; dur: 1000"></a-text>
+      <a-entity light="type: point; color: #00ccff; intensity: 1.5; distance: 12"></a-entity>
+    </a-entity>
+  </a-entity>
+
+</a-scene>
 </body>
-
 </html>
-
