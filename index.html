@@ -6,7 +6,6 @@
   <meta name="description" content="A 3-level VR survival game — Fire, Flood, Snake — built with A-Frame.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/gh/donmccurdy/aframe-extras@v6.1.1/dist/aframe-extras.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600&display=swap');
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -154,6 +153,118 @@ const GAME = {
   deathDescs: ['', 'The fire consumed you.', 'You drowned in the flood.', 'The predator caught you.'],
   startPositions: [null, {x:0,y:0,z:4}, {x:0,y:0.6,z:0}, {x:0,y:0,z:0}],
 };
+
+/* ═══════════════════════════════════════════════════
+   CUSTOM WASD KEYBOARD CONTROLS (Desktop)
+   ═══════════════════════════════════════════════════ */
+AFRAME.registerComponent('wasd-controls-custom', {
+  schema: { speed: { type: 'number', default: 5 } },
+  init: function () {
+    this.keys = {};
+    this.velocity = new THREE.Vector3();
+    this.direction = new THREE.Vector3();
+    this._onKeyDown = (e) => { this.keys[e.code] = true; };
+    this._onKeyUp   = (e) => { this.keys[e.code] = false; };
+    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
+  },
+  remove: function () {
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
+  },
+  tick: function (t, dt) {
+    if (!GAME.started || GAME.dead || GAME.won) return;
+    const dtSec = dt / 1000;
+    const speed = this.data.speed;
+
+    // Get camera (child) world quaternion for direction
+    const cam = this.el.querySelector('[camera]');
+    if (!cam) return;
+    const camObj = cam.object3D;
+
+    // Determine desired direction from keys
+    let fb = 0, lr = 0;
+    if (this.keys['KeyW'] || this.keys['ArrowUp'])    fb -= 1;
+    if (this.keys['KeyS'] || this.keys['ArrowDown'])  fb += 1;
+    if (this.keys['KeyA'] || this.keys['ArrowLeft'])   lr -= 1;
+    if (this.keys['KeyD'] || this.keys['ArrowRight'])  lr += 1;
+
+    if (fb === 0 && lr === 0) return;
+
+    // Get camera world direction (forward = negative Z in camera space)
+    const forward = new THREE.Vector3(0, 0, -1);
+    forward.applyQuaternion(camObj.getWorldQuaternion(new THREE.Quaternion()));
+    forward.y = 0;
+    forward.normalize();
+
+    const right = new THREE.Vector3(1, 0, 0);
+    right.applyQuaternion(camObj.getWorldQuaternion(new THREE.Quaternion()));
+    right.y = 0;
+    right.normalize();
+
+    this.direction.set(0, 0, 0);
+    this.direction.addScaledVector(forward, -fb); // W = forward (negative fb)
+    this.direction.addScaledVector(right, lr);
+    this.direction.normalize();
+
+    // Apply movement to player rig (this.el)
+    this.el.object3D.position.addScaledVector(this.direction, speed * dtSec);
+  }
+});
+
+/* ═══════════════════════════════════════════════════
+   CUSTOM VR THUMBSTICK LOCOMOTION (Meta Quest)
+   ═══════════════════════════════════════════════════ */
+AFRAME.registerComponent('thumbstick-locomotion', {
+  schema: {
+    speed: { type: 'number', default: 3 },
+    hand: { type: 'string', default: 'left' }
+  },
+  init: function () {
+    this.axis = [0, 0];
+    this.el.addEventListener('thumbstickmoved', (e) => {
+      this.axis[0] = e.detail.x; // left-right
+      this.axis[1] = e.detail.y; // forward-back
+    });
+  },
+  tick: function (t, dt) {
+    if (!GAME.started || GAME.dead || GAME.won) return;
+    if (Math.abs(this.axis[0]) < 0.15 && Math.abs(this.axis[1]) < 0.15) return;
+
+    const dtSec = dt / 1000;
+    const rig = this.el.closest('[camera]') ? this.el.sceneEl.querySelector('#player') : this.el.parentEl;
+    if (!rig) return;
+
+    // Get camera for direction reference
+    const cam = rig.querySelector('[camera]');
+    if (!cam) return;
+    const camQ = cam.object3D.getWorldQuaternion(new THREE.Quaternion());
+
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ);
+    forward.y = 0; forward.normalize();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camQ);
+    right.y = 0; right.normalize();
+
+    const move = new THREE.Vector3();
+    move.addScaledVector(forward, -this.axis[1]); // push stick forward = walk forward
+    move.addScaledVector(right, this.axis[0]);
+    move.normalize();
+
+    rig.object3D.position.addScaledVector(move, this.data.speed * dtSec);
+  }
+});
+
+/* ═══════════════════════════════════════════════════
+   VR TRIGGER INTERACTION
+   ═══════════════════════════════════════════════════ */
+AFRAME.registerComponent('vr-interact', {
+  init: function () {
+    this.el.addEventListener('triggerdown', () => {
+      // Could be used for interactions in future levels
+      console.log('Trigger pressed on', this.el.getAttribute('hand-controls') || 'controller');
+    });
+  }
+});
 
 /* ═══════════════════════════════════════════════════
    UI HELPERS
@@ -568,15 +679,38 @@ window.addEventListener('DOMContentLoaded', () => {
   startBtn.addEventListener('click', () => {
     ui.overlay().classList.add('hidden');
     GAME.started = true;
+
+    // Engage pointer lock for desktop mouse look
+    const canvas = document.querySelector('a-scene').canvas;
+    if (canvas && canvas.requestPointerLock) {
+      canvas.requestPointerLock();
+    }
+
     goToLevel(1);
   });
 
   retryBtn.addEventListener('click', () => {
     ui.status().classList.remove('show');
+
+    const canvas = document.querySelector('a-scene').canvas;
+    if (canvas && canvas.requestPointerLock) {
+      canvas.requestPointerLock();
+    }
+
     if (GAME.won) {
       goToLevel(1);
     } else {
       goToLevel(GAME.currentLevel);
+    }
+  });
+
+  // Re-engage pointer lock if user clicks on the scene
+  document.querySelector('a-scene').addEventListener('click', () => {
+    if (GAME.started && !GAME.dead && !GAME.won) {
+      const canvas = document.querySelector('a-scene').canvas;
+      if (canvas && canvas.requestPointerLock) {
+        canvas.requestPointerLock();
+      }
     }
   });
 });
@@ -585,7 +719,7 @@ window.addEventListener('DOMContentLoaded', () => {
 <a-scene renderer="antialias: true; colorManagement: true" vr-mode-ui="enabled: true">
 
   <!-- ═══ PLAYER RIG ═══ -->
-  <a-entity id="player" position="0 0 4" movement-controls="fly: false; speed: 0.15">
+  <a-entity id="player" position="0 0 4" wasd-controls-custom="speed: 5">
     <a-entity camera position="0 1.6 0" look-controls="pointerLockEnabled: true">
       <!-- VR HUD (attached to camera, only really visible in headset) -->
       <a-entity position="0 -0.15 -0.8" scale="0.5 0.5 0.5">
@@ -601,9 +735,17 @@ window.addEventListener('DOMContentLoaded', () => {
         </a-entity>
       </a-entity>
     </a-entity>
-    <!-- VR Controllers -->
-    <a-entity hand-controls="hand: left; handModelStyle: lowPoly; color: #cccccc"></a-entity>
-    <a-entity hand-controls="hand: right; handModelStyle: lowPoly; color: #cccccc"></a-entity>
+
+    <!-- VR Controllers (Meta Quest 3 / 3S) -->
+    <!-- Left hand: thumbstick for locomotion -->
+    <a-entity id="left-controller"
+              oculus-touch-controls="hand: left"
+              thumbstick-locomotion="speed: 3; hand: left"
+              vr-interact></a-entity>
+    <!-- Right hand: thumbstick for optional snap-turn, trigger to interact -->
+    <a-entity id="right-controller"
+              oculus-touch-controls="hand: right"
+              vr-interact></a-entity>
   </a-entity>
 
   <!-- ═══ SKY ═══ -->
