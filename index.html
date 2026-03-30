@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8" />
+  <title>Meta Minds</title>
+  <script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script>
+</head>
+
+<body>
+  <a-scene shadow="type: pcfsoft" fog="type: exponential; color: #1e3d2b; density: 0.04">
+
+    <!-- Assets -->
+    <a-assets>
+      <img id="clouds" src="https://cdn.aframe.io/a-painter/images/sky.jpg">
+      <img id="snakeTex" src="https://cdn.aframe.io/a-painter/images/floor.jpg">
+      <audio id="jungleSound" src="https://cdn.pixabay.com/audio/2022/03/15/audio_6c6c4df2a3.mp3"></audio>
+      <a-asset-item id="snakeModel"
+        src="https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Models@master/2.0/AnimatedMorphCube/glTF-Binary/AnimatedMorphCube.glb">
+      </a-asset-item>
+    </a-assets>
+
+    <!-- Sky and environment -->
+    <a-sky src="#clouds" rotation="0 -90 0"></a-sky>
+
+    <!-- Basic shapes from original index -->
+    <a-box position="-1 -0.5 -3" rotation="0 45 0" color="#4CC3D9" shadow="cast: true"></a-box>
+    <a-sphere position="0 0.25 -5" radius="1.25" color="#EF2D5E" shadow="cast: true"></a-sphere>
+    <a-cylinder position="1 -0.25 -3" radius="0.5" height="1.5" color="#FFC65D" shadow="cast: true"></a-cylinder>
+    <a-plane position="0 -1 -4" rotation="-90 0 0" width="4" height="4" color="#7BC8A4" shadow="receive: true"></a-plane>
+
+    <!-- Background image from original index -->
+    <a-image src="https://raw.githubusercontent.com/alluringxstalwart/SourceYISL/main/Landscape.png" position="0 5 -10" width="25" height="7.5"></a-image>
+
+    <!-- Jungle scene objects -->
+    <a-light type="ambient" intensity="0.5"></a-light>
+    <a-light type="directional" position="5 10 5" intensity="1" castShadow="true"></a-light>
+
+    <a-plane position="0 -1 -15" rotation="-90 0 0" width="60" height="60" color="#2e7d32" shadow="receive: true"></a-plane>
+    <a-plane position="0 -0.99 -15" rotation="-90 0 0" width="2" height="60" color="#5d4037"></a-plane>
+
+    <a-cylinder position="-3 1 -6" radius="0.3" height="5" color="#5d4037" shadow="cast: true"></a-cylinder>
+    <a-sphere position="-3 4 -6" radius="2" color="#1b5e20" shadow="cast: true"></a-sphere>
+
+    <a-cylinder position="3 1 -8" radius="0.3" height="5" color="#5d4037" shadow="cast: true"></a-cylinder>
+    <a-sphere position="3 4 -8" radius="2" color="#1b5e20" shadow="cast: true"></a-sphere>
+
+    <a-torus position="0 -0.5 -6" radius="2" radius-tubular="0.35" arc="200" rotation="90 0 0" src="#snakeTex" material="repeat: 4 1"></a-torus>
+
+    <a-entity gltf-model="#snakeModel" position="0 0 -8" scale="2 2 2" shadow="cast: true" animation="property: rotation; to: 0 360 0; loop: true; dur: 10000"></a-entity>
+
+    <a-entity gltf-model="#snakeModel" position="2 0 -10" scale="1.5 1.5 1.5" animation="property: position; dir: alternate; dur: 2000; loop: true; to: 2 0.3 -10"></a-entity>
+
+    <a-entity sound="src: #jungleSound; autoplay: true; loop: true; volume: 0.5"></a-entity>
+
+    <a-text value="Meta Minds" position="0 9.5 -10" align="center" color="blue" font="mozillavr" width="10" height="5" anchor="center"></a-text>
+    <a-text value="Meta Minders" position="0 10 -15" align="center" color="white" width="25"></a-text>
+
+    <a-camera position="0 1.6 2"></a-camera>
+
+  </a-scene>
+</body>
+
+</html>
+
